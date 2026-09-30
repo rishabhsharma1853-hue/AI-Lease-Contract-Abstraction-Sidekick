@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { finalizeExtraction, safeError } from "@/lib/privacy";
 import { isPremium } from "@/lib/billing";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { extractFromText, MODEL } from "@/lib/gemini/extract-text";
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
     .from("documents")
     .update({ status: "processing", error_message: null })
     .eq("id", documentId)
-    .select("id, organization_id")
+    .select("id, organization_id, privacy_mode")
     .maybeSingle();
   if (!doc) return NextResponse.json({ error: "Document not found" }, { status: 404 });
 
@@ -80,6 +81,9 @@ export async function POST(req: Request) {
     const { error: upsertErr } = await admin.from("contract_fields").upsert(rows, { onConflict: "document_id,field_key" });
     if (upsertErr) throw upsertErr;
 
+    // Strict Privacy Mode: clear verbatim quotes now that the JSON is saved.
+    const { scrubbed } = await finalizeExtraction(admin, doc.id);
+
     await Promise.all([
       admin.from("documents").update({ status: "extracted", counterparty: out.result.vendor_name.value }).eq("id", doc.id),
       run && admin.from("extraction_runs").update({
@@ -88,7 +92,7 @@ export async function POST(req: Request) {
       }).eq("id", run.id),
       admin.from("audit_log").insert({
         organization_id: doc.organization_id, actor_id: user.id, action: "document.extract",
-        entity_type: "document", entity_id: doc.id, metadata: { model: MODEL, source: "text" },
+        entity_type: "document", entity_id: doc.id, metadata: { model: MODEL, source: "text", raw_text_scrubbed: scrubbed },
       }),
     ]);
 
@@ -99,10 +103,10 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     console.error("extract failed", e);
-    const message = e instanceof Error ? e.message : "Extraction failed";
+    const message = safeError(doc.privacy_mode, e instanceof Error ? e.message : "Extraction failed");
     await Promise.all([
-      admin.from("documents").update({ status: "failed", error_message: message.slice(0, 500) }).eq("id", doc.id),
-      run && admin.from("extraction_runs").update({ status: "failed", error_message: message.slice(0, 500), finished_at: new Date().toISOString() }).eq("id", run.id),
+      admin.from("documents").update({ status: "failed", error_message: message }).eq("id", doc.id),
+      run && admin.from("extraction_runs").update({ status: "failed", error_message: message, finished_at: new Date().toISOString() }).eq("id", run.id),
     ]);
     return NextResponse.json({ error: "Extraction failed" }, { status: 502 });
   }

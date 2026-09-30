@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { UploadDropzone } from "@/components/documents/UploadDropzone";
+import { PrivacyToggle } from "@/components/ui/PrivacyToggle";
 import { UpgradeButton } from "@/components/ui/UpgradeButton";
 import { ExportButton } from "@/components/documents/ExportButton";
 import { DocumentsTable } from "@/components/documents/DocumentsTable";
@@ -11,7 +12,7 @@ export default async function DocumentsPage() {
 
   const [{ data: membership }, { data: profile }, { data: documents }] = await Promise.all([
     supabase.from("organization_members").select("organization_id").eq("user_id", user!.id).limit(1).single(),
-    supabase.from("profiles").select("subscription_status").eq("id", user!.id).single(),
+    supabase.from("profiles").select("subscription_status, strict_privacy").eq("id", user!.id).single(),
     supabase
       .from("documents")
       .select("id, title, status, created_at, expiration_date, contract_fields(field_key, extracted_value, reviewed_value)")
@@ -26,6 +27,7 @@ export default async function DocumentsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Contracts</h1>
         <p className="mt-1 text-sm text-slate-500">Upload leases and agreements; key terms are extracted automatically for review.</p>
       </header>
+      <PrivacyToggle userId={user!.id} initial={profile?.strict_privacy ?? false} />
       {profile?.subscription_status === "active_premium" ? (
         membership && <UploadDropzone organizationId={membership.organization_id} />
       ) : (

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { finalizeExtraction, safeError } from "@/lib/privacy";
 import { isPremium } from "@/lib/billing";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { extractFromPdf, MODEL } from "@/lib/gemini/extract";
@@ -18,6 +19,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
   // RLS guarantees the caller can only see documents in their orgs.
   const { data: doc } = await supabase.from("documents").select("*").eq("id", id).single();
   if (!doc) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (!doc.storage_path) return NextResponse.json({ error: "File has been deleted" }, { status: 410 });
 
   const admin = createServiceClient();
   await admin.from("documents").update({ status: "processing", error_message: null }).eq("id", id);
@@ -49,6 +52,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
       }));
 
     await admin.from("contract_fields").upsert(rows, { onConflict: "document_id,field_key" });
+    await finalizeExtraction(admin, id); // Strict Privacy Mode: clear verbatim quotes
     await admin.from("extraction_runs").update({
       status: "succeeded", prompt_tokens: out.promptTokens, output_tokens: out.outputTokens,
       latency_ms: out.latencyMs, finished_at: new Date().toISOString(),
@@ -56,7 +60,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
     await admin.from("documents").update({ status: "extracted" }).eq("id", id);
     return NextResponse.json({ ok: true, fields: rows.length });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Extraction failed";
+    const message = safeError(doc.privacy_mode, e instanceof Error ? e.message : "Extraction failed");
     await admin.from("extraction_runs").update({ status: "failed", error_message: message, finished_at: new Date().toISOString() }).eq("id", run!.id);
     await admin.from("documents").update({ status: "failed", error_message: message }).eq("id", id);
     return NextResponse.json({ error: message }, { status: 500 });
