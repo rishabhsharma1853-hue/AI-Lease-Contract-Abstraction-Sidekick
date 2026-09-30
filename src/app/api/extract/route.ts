@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isPremium } from "@/lib/billing";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { extractFromText, MODEL } from "@/lib/gemini/extract-text";
 import { FIELD_CATALOG } from "@/lib/gemini/schema";
@@ -32,6 +33,9 @@ export async function POST(req: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isPremium(supabase, user.id))) {
+    return NextResponse.json({ error: "Premium subscription required" }, { status: 402 });
+  }
 
   // Mark processing through the user-scoped client: RLS (docs_update) limits this
   // to owner/admin/analyst members, so a zero-row result means no access.

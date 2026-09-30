@@ -23,4 +23,5 @@ export async function middleware(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
+export const config = { // Stripe webhooks are unauthenticated by design (verified by signature in the route).
+matcher: ["/((?!_next/static|_next/image|favicon.ico|api/webhooks/).*)"] };

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isPremium } from "@/lib/billing";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { extractFromPdf, MODEL } from "@/lib/gemini/extract";
 import { FIELD_CATALOG } from "@/lib/gemini/schema";
@@ -8,6 +9,11 @@ export const maxDuration = 60; // Vercel Hobby limit
 export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isPremium(supabase, user.id))) {
+    return NextResponse.json({ error: "Premium subscription required" }, { status: 402 });
+  }
 
   // RLS guarantees the caller can only see documents in their orgs.
   const { data: doc } = await supabase.from("documents").select("*").eq("id", id).single();
