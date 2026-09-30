@@ -2,6 +2,10 @@ import { z } from "zod";
 
 /** Field catalogue the model must fill. Add keys here to extend extraction. */
 export const FIELD_CATALOG = [
+  { key: "vendor_name", label: "Vendor name", type: "party" },
+  { key: "auto_renewal", label: "Auto-renewal clause", type: "boolean" },
+  { key: "next_payout_date", label: "Next payout date", type: "date" },
+  { key: "currency", label: "Currency (ISO 4217)", type: "text" },
   { key: "lessor", label: "Lessor / Landlord", type: "party" },
   { key: "lessee", label: "Lessee / Tenant", type: "party" },
   { key: "premises_address", label: "Premises address", type: "address" },
