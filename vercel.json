@@ -1,0 +1,13 @@
+{
+  "framework": "nextjs",
+  "crons": [
+    {
+      "path": "/api/cron/purge",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/expiry-alerts",
+      "schedule": "0 8 * * *"
+    }
+  ]
+}

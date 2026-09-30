@@ -1,0 +1,3 @@
+project_id = "lease-abstraction-sidekick"
+[auth]
+enable_signup = true
