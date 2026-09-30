@@ -3,7 +3,7 @@
  * after extraction and again on the server, since client input is untrusted.
  */
 export const MIN_TEXT_CHARS = 50;
-export const MAX_TEXT_CHARS = 200_000;
+export const MAX_TEXT_CHARS = 400_000 // ~115k tokens ≈ 14 chunks: fits a 60 s function at concurrency 3;
 
 export function cleanText(raw: string): string {
   return raw

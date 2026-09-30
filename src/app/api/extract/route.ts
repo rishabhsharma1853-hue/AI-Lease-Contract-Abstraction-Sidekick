@@ -3,7 +3,8 @@ import { z } from "zod";
 import { finalizeExtraction, safeError } from "@/lib/privacy";
 import { isPremium } from "@/lib/billing";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { extractFromText, MODEL } from "@/lib/gemini/extract-text";
+import { MODEL } from "@/lib/gemini/extract-text";
+import { extractLargeDocument } from "@/lib/extraction/pipeline";
 import { FIELD_CATALOG } from "@/lib/gemini/schema";
 import { cleanText, MAX_TEXT_CHARS, MIN_TEXT_CHARS } from "@/lib/pdf/clean-text";
 
@@ -17,6 +18,7 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const requestStart = Date.now();
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
@@ -56,7 +58,8 @@ export async function POST(req: Request) {
     .single();
 
   try {
-    const out = await extractFromText(text);
+    // Leave ~8 s of the 60 s budget for saving results; chunks not started by then are skipped.
+    const out = await extractLargeDocument(text, { concurrency: 3, deadline: requestStart + 52_000 });
     const catalog = new Map<string, (typeof FIELD_CATALOG)[number]>(FIELD_CATALOG.map((f) => [f.key, f]));
 
     const rows = (Object.keys(out.result) as (keyof typeof out.result)[]).map((key) => {
@@ -72,6 +75,7 @@ export async function POST(req: Request) {
         extracted_value: f.value,
         confidence: f.confidence,
         source_quote: f.source_quote,
+        source_page: f.source_page,
         review_status: "pending" as const,
         // A re-run replaces the AI value and clears any previous human review.
         reviewed_value: null, reviewed_by: null, reviewed_at: null,
@@ -87,18 +91,21 @@ export async function POST(req: Request) {
     await Promise.all([
       admin.from("documents").update({ status: "extracted", counterparty: out.result.vendor_name.value }).eq("id", doc.id),
       run && admin.from("extraction_runs").update({
-        status: "succeeded", prompt_tokens: out.promptTokens, output_tokens: out.outputTokens,
+        status: "succeeded",
+        error_message: out.meta.partial ? `Partial: ${out.meta.failed + out.meta.skipped} of ${out.meta.chunks} sections not processed` : null,
+        prompt_tokens: out.promptTokens, output_tokens: out.outputTokens,
         latency_ms: out.latencyMs, finished_at: new Date().toISOString(),
       }).eq("id", run.id),
       admin.from("audit_log").insert({
         organization_id: doc.organization_id, actor_id: user.id, action: "document.extract",
-        entity_type: "document", entity_id: doc.id, metadata: { model: MODEL, source: "text", raw_text_scrubbed: scrubbed },
+        entity_type: "document", entity_id: doc.id, metadata: { model: MODEL, source: "text", raw_text_scrubbed: scrubbed, chunks: out.meta.chunks, partial: out.meta.partial },
       }),
     ]);
 
     return NextResponse.json({
       ok: true,
       documentId: doc.id,
+      meta: out.meta, // { chunks, failed, skipped, partial, conflicts } — UI can warn on partial/conflicts
       fields: Object.fromEntries(Object.entries(out.result).map(([k, v]) => [k, v.value])),
     });
   } catch (e) {
