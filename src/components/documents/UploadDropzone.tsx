@@ -3,6 +3,8 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { extractPdfText, PdfTextError } from "@/lib/pdf/extract-text";
+import { MIN_TEXT_CHARS } from "@/lib/pdf/clean-text";
 import { ProcessingStatus, type UploadItem, type Stage } from "./ProcessingStatus";
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -46,7 +48,24 @@ export function UploadDropzone({ organizationId }: { organizationId: string }) {
       }
 
       setStage("extracting");
-      const res = await fetch(`/api/documents/${id}/extract`, { method: "POST" });
+      // Read the PDF text in the browser. Scanned (image-only) PDFs yield no text,
+      // so those fall back to the server route, where Gemini reads the PDF directly.
+      let text = "";
+      let pageCount: number | undefined;
+      try {
+        ({ text, pageCount } = await extractPdfText(file));
+      } catch (e) {
+        if (e instanceof PdfTextError && /password/i.test(e.message)) throw e;
+      }
+      if (pageCount) await supabase.from("documents").update({ page_count: pageCount }).eq("id", id);
+
+      const res = text.length >= MIN_TEXT_CHARS
+        ? await fetch("/api/extract", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ documentId: id, text }),
+          })
+        : await fetch(`/api/documents/${id}/extract`, { method: "POST" });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Extraction failed");
       setStage("done");
       router.refresh();

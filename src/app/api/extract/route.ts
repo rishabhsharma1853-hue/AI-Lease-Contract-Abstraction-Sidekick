@@ -3,15 +3,15 @@ import { z } from "zod";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { extractFromText, MODEL } from "@/lib/gemini/extract-text";
 import { FIELD_CATALOG } from "@/lib/gemini/schema";
+import { cleanText, MAX_TEXT_CHARS, MIN_TEXT_CHARS } from "@/lib/pdf/clean-text";
 
 export const runtime = "nodejs";
 export const maxDuration = 60; // Vercel Hobby limit
 
-const MAX_CHARS = 200_000; // ~50k tokens; keeps within free-tier token limits
-
 const bodySchema = z.object({
   documentId: z.string().uuid(),
-  text: z.string().trim().min(50, "Document text is too short").max(MAX_CHARS, `Text exceeds ${MAX_CHARS} characters`),
+  // Raw limit guards memory before cleaning; cleaned length is re-checked below.
+  text: z.string().max(MAX_TEXT_CHARS * 2, "Document text is too large"),
 });
 
 export async function POST(req: Request) {
@@ -19,7 +19,15 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
-  const { documentId, text } = parsed.data;
+  const { documentId } = parsed.data;
+  // Never trust client-side cleaning: normalise again before it reaches the model.
+  const text = cleanText(parsed.data.text);
+  if (text.length < MIN_TEXT_CHARS) {
+    return NextResponse.json({ error: "Document text is too short (scanned PDF?)" }, { status: 422 });
+  }
+  if (text.length > MAX_TEXT_CHARS) {
+    return NextResponse.json({ error: `Text exceeds ${MAX_TEXT_CHARS} characters` }, { status: 413 });
+  }
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
