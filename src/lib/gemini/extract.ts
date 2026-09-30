@@ -1,12 +1,15 @@
 import { GoogleGenAI } from "@google/genai";
 import { FIELD_CATALOG, extractionResultSchema, type ExtractionResult } from "./schema";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+// Lazy: constructing at import time runs during `next build` (which loads every route)
+// and logs/throws when GEMINI_API_KEY is absent from the build environment.
+let client: GoogleGenAI | undefined;
+const ai = () => (client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! }));
 export const MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
 
 export async function extractFromPdf(pdf: Buffer) {
   const started = Date.now();
-  const res = await ai.models.generateContent({
+  const res = await ai().models.generateContent({
     model: MODEL,
     contents: [
       { inlineData: { mimeType: "application/pdf", data: pdf.toString("base64") } },
