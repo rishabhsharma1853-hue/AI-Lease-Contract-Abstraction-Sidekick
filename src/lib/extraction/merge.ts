@@ -18,7 +18,7 @@ export function mergeExtractions(results: (TextExtraction | null)[]) {
   const empty = { value: null, confidence: 0, source_quote: null, source_page: null };
   const merged = {} as TextExtraction;
 
-  for (const key of ["vendor_name", "auto_renewal", "next_payout_date", "currency"] as FieldKey[]) {
+  for (const key of ["vendor_name", "auto_renewal", "next_payout_date", "expiration_date", "currency"] as FieldKey[]) {
     const candidates = ok.map((r) => r[key]).filter((f) => f.value !== null);
     if (!candidates.length) {
       (merged as Record<string, unknown>)[key] = { ...empty };

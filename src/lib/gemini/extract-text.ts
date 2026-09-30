@@ -23,8 +23,9 @@ const RESPONSE_SCHEMA = {
     auto_renewal: fieldSchema(Type.BOOLEAN),
     next_payout_date: fieldSchema(Type.STRING),
     currency: fieldSchema(Type.STRING),
+    expiration_date: fieldSchema(Type.STRING),
   },
-  required: ["vendor_name", "auto_renewal", "next_payout_date", "currency"],
+  required: ["vendor_name", "auto_renewal", "next_payout_date", "currency", "expiration_date"],
 };
 
 /** Server-side validation: never trust model output, even when schema-constrained. */
@@ -35,6 +36,10 @@ export const textExtractionSchema = z.object({
   vendor_name: z.object({ value: z.string().trim().min(1).max(255).nullable().catch(null), confidence, source_quote: quote, source_page: page }),
   auto_renewal: z.object({ value: z.boolean().nullable().catch(null), confidence, source_quote: quote, source_page: page }),
   next_payout_date: z.object({
+    value: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d))).nullable().catch(null),
+    confidence, source_quote: quote, source_page: page,
+  }),
+  expiration_date: z.object({
     value: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d))).nullable().catch(null),
     confidence, source_quote: quote, source_page: page,
   }),
@@ -49,6 +54,7 @@ Rules:
 - vendor_name: the supplier / service provider / lessor, as written.
 - auto_renewal: true if the contract renews automatically absent notice, false if it explicitly requires affirmative renewal or has no renewal, null if not stated.
 - next_payout_date: the next scheduled payment/payout due date as YYYY-MM-DD. If only a recurring rule exists (e.g. "1st of each month") and no anchor date is given, return null.
+- expiration_date: the date the current term ends, as YYYY-MM-DD. Compute it from start date + term only if both are explicit; otherwise null.
 - currency: ISO 4217 code (USD, EUR, GBP...). Map symbols only when unambiguous.
 - confidence: 0-1 self-assessed certainty. source_quote: verbatim supporting text, max 300 chars.
 - source_page: the page number from the nearest preceding [Page N] marker, or null.

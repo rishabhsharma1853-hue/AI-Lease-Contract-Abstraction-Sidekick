@@ -89,7 +89,7 @@ export async function POST(req: Request) {
     const { scrubbed } = await finalizeExtraction(admin, doc.id);
 
     await Promise.all([
-      admin.from("documents").update({ status: "extracted", counterparty: out.result.vendor_name.value }).eq("id", doc.id),
+      admin.from("documents").update({ status: "extracted", counterparty: out.result.vendor_name.value, expiration_date: out.result.expiration_date.value }).eq("id", doc.id),
       run && admin.from("extraction_runs").update({
         status: "succeeded",
         error_message: out.meta.partial ? `Partial: ${out.meta.failed + out.meta.skipped} of ${out.meta.chunks} sections not processed` : null,

@@ -41,7 +41,7 @@ test("short text is one chunk; empty text is none", () => {
 
 const field = (value: unknown, confidence = 0.9) => ({ value, confidence, source_quote: null, source_page: null });
 const ext = (o: Partial<Record<keyof TextExtraction, unknown>>) =>
-  ({ vendor_name: field(null, 0), auto_renewal: field(null, 0), next_payout_date: field(null, 0), currency: field(null, 0), ...o }) as TextExtraction;
+  ({ vendor_name: field(null, 0), auto_renewal: field(null, 0), next_payout_date: field(null, 0), expiration_date: field(null, 0), currency: field(null, 0), ...o }) as TextExtraction;
 
 test("merge takes highest confidence and flags conflicts", () => {
   const { merged, conflicts } = mergeExtractions([

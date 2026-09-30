@@ -57,7 +57,14 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
       status: "succeeded", prompt_tokens: out.promptTokens, output_tokens: out.outputTokens,
       latency_ms: out.latencyMs, finished_at: new Date().toISOString(),
     }).eq("id", run!.id);
-    await admin.from("documents").update({ status: "extracted" }).eq("id", id);
+    // Promote validated dates to the documents table (used by the expiry-alert cron).
+    const asDate = (k: string) => {
+      const v = rows.find((r) => r.field_key === k)?.extracted_value;
+      return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null;
+    };
+    await admin.from("documents").update({
+      status: "extracted", effective_date: asDate("effective_date"), expiration_date: asDate("expiration_date"),
+    }).eq("id", id);
     return NextResponse.json({ ok: true, fields: rows.length });
   } catch (e) {
     const message = safeError(doc.privacy_mode, e instanceof Error ? e.message : "Extraction failed");
