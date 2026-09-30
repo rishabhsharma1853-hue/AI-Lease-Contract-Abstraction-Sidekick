@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { UploadDropzone } from "@/components/documents/UploadDropzone";
+import { ExportButton } from "@/components/documents/ExportButton";
 import { DocumentsTable } from "@/components/documents/DocumentsTable";
 import type { DocumentRow } from "@/lib/documents";
 
@@ -25,7 +26,10 @@ export default async function DocumentsPage() {
       </header>
       {membership && <UploadDropzone organizationId={membership.organization_id} />}
       <section aria-label="Extracted contracts">
-        <h2 className="mb-3 text-sm font-semibold text-slate-700">Recent contracts</h2>
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <h2 className="text-sm font-semibold text-slate-700">Recent contracts</h2>
+          <ExportButton />
+        </div>
         <DocumentsTable documents={(documents ?? []) as unknown as DocumentRow[]} />
       </section>
     </main>
