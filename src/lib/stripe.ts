@@ -1,7 +1,12 @@
 import Stripe from "stripe";
 
 // Server-only. The SDK pins its own API version, so webhook payload shapes match the types.
-export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+// Created lazily: `new Stripe()` throws without a key, and `next build` imports every
+// route module — a module-scope client would fail the build when the env var is absent.
+let client: Stripe | undefined;
+export function getStripe(): Stripe {
+  return (client ??= new Stripe(process.env.STRIPE_SECRET_KEY!));
+}
 
 export const appUrl = () => process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 

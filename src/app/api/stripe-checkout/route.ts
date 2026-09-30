@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { appUrl, premiumLineItem, stripe } from "@/lib/stripe";
+import { appUrl, getStripe, premiumLineItem } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 
@@ -21,7 +21,7 @@ export async function POST() {
     let customerId = profile?.stripe_customer_id ?? null;
     if (!customerId) {
       // Idempotency key: double-clicks / retries can't create duplicate customers.
-      const customer = await stripe.customers.create(
+      const customer = await getStripe().customers.create(
         { email: user.email, metadata: { supabase_user_id: user.id } },
         { idempotencyKey: `customer-${user.id}` },
       );
@@ -29,7 +29,7 @@ export async function POST() {
       await admin.from("profiles").update({ stripe_customer_id: customerId }).eq("id", user.id);
     }
 
-    const session = await stripe.checkout.sessions.create({
+    const session = await getStripe().checkout.sessions.create({
       mode: "subscription",
       customer: customerId,
       client_reference_id: user.id,
